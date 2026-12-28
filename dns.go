@@ -37,8 +37,9 @@ type SOAConfig struct {
 
 // DNSConfig represents the DNS server configuration.
 type DNSConfig struct {
-	Zone     string // FQDN with trailing dot
-	BindAddr string // address to listen on
+	Zone        string            // FQDN with trailing dot
+	BindAddr    string            // address to listen on
+	AreaAliases map[string]string // maps out-of-zone FQDNs to an area
 
 	TTL         uint32     // default TTL for node records
 	Nameservers []NSConfig // first entry is the SOA primary NS
@@ -162,9 +163,25 @@ func (h *dnsHandler) processDNSMessage(req, resp *dns.Msg) error {
 	name := q.Header().Name                      // original case, echoed in answer records
 	qname := strings.ToLower(dnsutil.Fqdn(name)) // normalized for lookups
 
-	// Refuse queries outside our zone.
 	if !dnsutil.IsBelow(h.cfg.Zone, qname) {
-		resp.Rcode = dns.RcodeRefused
+		// This query is outside our zone, but we might have an area alias
+		// that could be matched with the query.
+		area, ok := h.cfg.AreaAliases[qname]
+		if !ok || (qtype != dns.TypeA && qtype != dns.TypeAAAA) {
+			resp.Rcode = dns.RcodeRefused
+			return nil
+		}
+
+		// If the area is not available - bail with SERVFAIL,
+		// to avoid negative caching.
+		ips, _ := h.store.GetAreaIPs(area)
+		if len(ips) == 0 {
+			resp.Rcode = dns.RcodeServerFailure
+			return nil
+		}
+
+		resp.Authoritative = true
+		h.writeAddrAnswers(resp, name, qtype, ips)
 		return nil
 	}
 
@@ -228,6 +245,10 @@ func (h *dnsHandler) processDNSMessage(req, resp *dns.Msg) error {
 
 	// Name is known (but it may resolve to no IPs).
 	h.writeAddrAnswers(resp, name, qtype, filterFamily(ips, family))
+	if len(resp.Answer) == 0 {
+		resp.Ns = []dns.RR{h.soaRR()}
+	}
+
 	return nil
 }
 
@@ -257,8 +278,6 @@ func filterFamily(ips []netip.Addr, family ipFamily) []netip.Addr {
 
 // writeAddrAnswers builds the answer section for a known name that resolves to
 // a list of IPs, according to the query type.
-//
-// If no records match, it returns a NODATA response with the SOA in the authority section.
 func (h *dnsHandler) writeAddrAnswers(resp *dns.Msg, name string, qtype uint16, ips []netip.Addr) {
 	switch qtype {
 	case dns.TypeA:
@@ -287,12 +306,6 @@ func (h *dnsHandler) writeAddrAnswers(resp *dns.Msg, name string, qtype uint16, 
 			Hdr:   dns.Header{Name: name, Class: dns.ClassINET, TTL: h.cfg.TTL},
 			HINFO: rdata.HINFO{Cpu: "RFC8482"},
 		})
-	}
-
-	// NODATA: the name exists but no records match the query type.
-	// SOA goes in the authority section.
-	if len(resp.Answer) == 0 {
-		resp.Ns = []dns.RR{h.soaRR()}
 	}
 }
 

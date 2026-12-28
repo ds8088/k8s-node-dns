@@ -115,6 +115,25 @@ func TestParseNameservers(t *testing.T) {
 	}
 }
 
+func TestAddAreaAlias(t *testing.T) {
+	t.Parallel()
+
+	aliases := map[string]string{}
+	if err := addAreaAlias(aliases, "Pootis.NETWORK=External"); err != nil {
+		t.Fatal(err)
+	}
+
+	if aliases["pootis.network."] != "external" {
+		t.Errorf("unexpected aliases: %v", aliases)
+	}
+
+	for _, s := range []string{"pootis.network.=other", "wrongalias", "=home", "test=", "invalid..name=home", "test=a.b"} {
+		if err := addAreaAlias(aliases, s); err == nil {
+			t.Errorf("expected error while adding alias for %q", s)
+		}
+	}
+}
+
 func TestToUint32Saturate(t *testing.T) {
 	t.Parallel()
 

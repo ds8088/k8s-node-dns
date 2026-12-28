@@ -128,6 +128,63 @@ func TestDNSOutsideZone(t *testing.T) {
 	}
 }
 
+func TestDNSAreaAlias(t *testing.T) {
+	t.Parallel()
+
+	store := NewStore()
+	h := newTestHandler("lb.pootis.network.", store)
+	h.cfg.AreaAliases = map[string]string{"pootis.network.": "external"}
+
+	const name = "Pootis.Network."
+	ips := []netip.Addr{netip.MustParseAddr("1.2.3.4"), netip.MustParseAddr("2001:db8::1")}
+	store.Update("node1", []string{"external"}, ips, true)
+
+	for _, tp := range []uint16{dns.TypeA, dns.TypeAAAA} {
+		resp := queryRoundtrip(t, h, tp, name)
+		if resp.Rcode != dns.RcodeSuccess || !resp.Authoritative || len(resp.Answer) != 1 {
+			t.Fatalf("unexpected alias response: %v", resp)
+		}
+
+		rr := resp.Answer[0]
+		if rr.Header().Name != name || rr.Header().TTL != h.cfg.TTL || dns.RRToType(rr) != tp {
+			t.Errorf("unexpected alias record: %v", rr)
+		}
+	}
+
+	if resp := queryRoundtrip(t, h, dns.TypeMX, name); resp.Rcode != dns.RcodeRefused {
+		t.Error("expected REFUSED for MX")
+	}
+
+	if resp := queryRoundtrip(t, h, dns.TypeA, "www.pootis.network."); resp.Rcode != dns.RcodeRefused {
+		t.Error("expected REFUSED for a subdomain")
+	}
+
+	store.Update("node1", []string{"external"}, ips, false)
+	if resp := queryRoundtrip(t, h, dns.TypeA, name); resp.Rcode != dns.RcodeServerFailure {
+		t.Error("expected SERVFAIL with no ready nodes")
+	}
+
+	store.Remove("node1")
+	if resp := queryRoundtrip(t, h, dns.TypeA, name); resp.Rcode != dns.RcodeServerFailure {
+		t.Error("expected SERVFAIL for an unknown area")
+	}
+
+	store.Update("node1", []string{"external"}, ips[:1], true)
+	resp := queryRoundtrip(t, h, dns.TypeA, name)
+	if len(resp.Answer) != 1 {
+		t.Fatalf("expected one address after recovery, got %v", resp.Answer)
+	}
+
+	if a, ok := resp.Answer[0].(*dns.A); !ok || a.Addr != ips[0] {
+		t.Errorf("unexpected address after recovery: %v", resp.Answer[0])
+	}
+
+	resp = queryRoundtrip(t, h, dns.TypeAAAA, name)
+	if resp.Rcode != dns.RcodeSuccess || len(resp.Answer) != 0 || len(resp.Ns) != 0 {
+		t.Error("expected NODATA (without SOA) for an IPv4-only area")
+	}
+}
+
 func TestDNSTooDeepSubdomain(t *testing.T) {
 	t.Parallel()
 

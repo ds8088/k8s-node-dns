@@ -53,6 +53,11 @@ func main() {
 		serviceAnnotation = flag.String("service-annotation", "k8s.pootis.network/dns", "Service annotation key that opts a Service into DNS management.")
 	)
 
+	areaAliases := map[string]string{}
+	flag.Func("area-alias", "Serve an additional FQDN from an area (example: pootis.network=external). May be repeated.", func(s string) error {
+		return addAreaAlias(areaAliases, s)
+	})
+
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
@@ -78,6 +83,13 @@ func main() {
 	zoneFQDN := strings.ToLower(toFQDN(*zone))
 	soaEmailFQDN := strings.ToLower(toEmail(*soaEmail))
 
+	for name := range areaAliases {
+		if dnsutil.IsBelow(zoneFQDN, name) {
+			fmt.Fprintf(os.Stderr, "--area-alias: %s must be outside %s\n", name, zoneFQDN)
+			os.Exit(1)
+		}
+	}
+
 	nameservers, err := parseNameservers(*soaNS, zoneFQDN)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "--soa-ns: %v\n", err)
@@ -88,6 +100,7 @@ func main() {
 
 	dnsCfg := DNSConfig{
 		Zone:        zoneFQDN,
+		AreaAliases: areaAliases,
 		BindAddr:    net.JoinHostPort(*bind, strconv.Itoa(*port)),
 		TTL:         toUint32Saturate(ttl),
 		Nameservers: nameservers,
@@ -215,6 +228,31 @@ func parseNameservers(s, zone string) ([]NSConfig, error) {
 	}
 
 	return nameservers, nil
+}
+
+func addAreaAlias(aliases map[string]string, s string) error {
+	name, area, ok := strings.Cut(strings.ToLower(s), "=")
+	if !ok || !labelRegexp.MatchString(area) {
+		return fmt.Errorf("expected alias to be in \"FQDN=area\" format, got %q", s)
+	}
+
+	name = toFQDN(name)
+	if len(name) > 254 {
+		return fmt.Errorf("alias name %q is too long", name)
+	}
+
+	for s := range strings.SplitSeq(strings.TrimSuffix(name, "."), ".") {
+		if !labelRegexp.MatchString(s) {
+			return fmt.Errorf("invalid alias name %q", name)
+		}
+	}
+
+	if _, ok := aliases[name]; ok {
+		return fmt.Errorf("duplicate alias %q", name)
+	}
+
+	aliases[name] = area
+	return nil
 }
 
 func toFQDN(s string) string {

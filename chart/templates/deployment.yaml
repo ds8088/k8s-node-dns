@@ -60,6 +60,9 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - --zone={{ required "config.zone is required" .Values.config.zone }}
+            {{- range $name, $area := .Values.config.areaAliases }}
+            - {{ printf "--area-alias=%s=%s" $name $area | quote }}
+            {{- end }}
             - --soa-ns={{ required "config.soaNS is required" .Values.config.soaNS }}
             - --soa-email={{ required "config.soaEmail is required" .Values.config.soaEmail }}
             {{- if .Values.config.bind }}

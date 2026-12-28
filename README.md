@@ -50,6 +50,20 @@ The controller can additionally track individual workloads by using annotated Se
 For zone `lb.pootis.network.` and an area `home`, querying `home.lb.pootis.network.` returns A/AAAA records for all ready nodes that list `home` in their areas annotation.
 The zone apex serves SOA and NS records.
 
+## Area aliases
+
+Given the zone `lb.pootis.network.`, you could use an area alias, such as `--area-alias pootis.network=external`,
+to serve the addresses of `external.lb.pootis.network.` at `pootis.network.`.
+
+This eloquently solves the CNAME-at-root problem.
+
+In Helm, you can use the areaAliases option:
+```yaml
+config:
+  areaAliases:
+    pootis.network: external
+```
+
 ## IPv4/IPv6 records
 
 DNS records can also use an optional IP family prefix that restricts the answer to a single IP family:
