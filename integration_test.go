@@ -16,7 +16,6 @@ import (
 	"github.com/go-logr/logr"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
@@ -46,7 +45,7 @@ func shouldRunIntegrationTests() bool {
 //
 // Use setup-envtest to populate a directory with binaries:
 //
-//	setup-envtest use -p path 1.34.1
+//	setup-envtest use -p path 1.37.0
 func TestMain(m *testing.M) {
 	exitCode := 0
 	defer func() {
@@ -219,12 +218,10 @@ func TestIntegrationNodeReconciler(t *testing.T) {
 	//
 
 	node := &corev1.Node{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "node1",
-			Annotations: map[string]string{
-				"k8s.pootis.network/areas": "home",
-				"k8s.pootis.network/ips":   "1.2.3.4",
-			},
+		Name: "node1",
+		Annotations: map[string]string{
+			"k8s.pootis.network/areas": "home",
+			"k8s.pootis.network/ips":   "1.2.3.4",
 		},
 	}
 
@@ -397,10 +394,8 @@ func TestIntegrationServiceReconciler(t *testing.T) {
 	// Two ready nodes, each with a distinct external IP.
 	for name, ip := range map[string]string{"snode1": "1.1.1.1", "snode2": "2.2.2.2"} {
 		node := &corev1.Node{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:        name,
-				Annotations: map[string]string{ipsAnn: ip},
-			},
+			Name:        name,
+			Annotations: map[string]string{ipsAnn: ip},
 		}
 		if err := k8sClient.Create(ctx, node); err != nil {
 			t.Fatalf("creating node %v: %v", name, err)
@@ -415,11 +410,9 @@ func TestIntegrationServiceReconciler(t *testing.T) {
 
 	// An annotated, headless Service.
 	svc := &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace:   svcNS,
-			Name:        svcName,
-			Annotations: map[string]string{dnsAnn: "true"},
-		},
+		Namespace:   svcNS,
+		Name:        svcName,
+		Annotations: map[string]string{dnsAnn: "true"},
 		Spec: corev1.ServiceSpec{
 			ClusterIP: corev1.ClusterIPNone,
 			Ports:     []corev1.ServicePort{{Port: 80}},
@@ -432,11 +425,9 @@ func TestIntegrationServiceReconciler(t *testing.T) {
 	// endpointSliceOn returns a one-endpoint slice hosted on the node.
 	endpointSliceOn := func(node string) *discoveryv1.EndpointSlice {
 		return &discoveryv1.EndpointSlice{
-			ObjectMeta: metav1.ObjectMeta{
-				Namespace: svcNS,
-				Name:      svcName + "-slice",
-				Labels:    map[string]string{discoveryv1.LabelServiceName: svcName},
-			},
+			Namespace:   svcNS,
+			Name:        svcName + "-slice",
+			Labels:      map[string]string{discoveryv1.LabelServiceName: svcName},
 			AddressType: discoveryv1.AddressTypeIPv4,
 			Endpoints: []discoveryv1.Endpoint{{
 				Addresses:  []string{"10.20.0.1"},

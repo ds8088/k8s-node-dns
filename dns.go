@@ -12,7 +12,6 @@ import (
 
 	"codeberg.org/miekg/dns"
 	"codeberg.org/miekg/dns/dnsutil"
-	"codeberg.org/miekg/dns/rdata"
 	"github.com/go-logr/logr"
 	"golang.org/x/sync/errgroup"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -96,8 +95,7 @@ func (h *dnsHandler) ServeDNS(_ context.Context, w dns.ResponseWriter, r *dns.Ms
 // buildReply builds the response message for the request r. If udp is true, the
 // response is truncated to fit the advertised UDP buffer size.
 func (h *dnsHandler) buildReply(r *dns.Msg, udp bool) *dns.Msg {
-	resp := new(dns.Msg)
-	dnsutil.SetReply(resp, r)
+	resp := dnsutil.SetReply(r.Copy())
 
 	if err := h.processDNSMessage(r, resp); err != nil {
 		h.log.Error(err, "failed to process DNS message")
@@ -284,8 +282,8 @@ func (h *dnsHandler) writeAddrAnswers(resp *dns.Msg, name string, qtype uint16, 
 		for _, ip := range ips {
 			if ip.Is4() {
 				resp.Answer = append(resp.Answer, &dns.A{
-					Hdr: dns.Header{Name: name, Class: dns.ClassINET, TTL: h.cfg.TTL},
-					A:   rdata.A{Addr: ip},
+					Hdr:  dns.Header{Name: name, Class: dns.ClassINET, TTL: h.cfg.TTL},
+					Addr: ip,
 				})
 			}
 		}
@@ -295,7 +293,7 @@ func (h *dnsHandler) writeAddrAnswers(resp *dns.Msg, name string, qtype uint16, 
 			if ip.Is6() {
 				resp.Answer = append(resp.Answer, &dns.AAAA{
 					Hdr:  dns.Header{Name: name, Class: dns.ClassINET, TTL: h.cfg.TTL},
-					AAAA: rdata.AAAA{Addr: ip},
+					Addr: ip,
 				})
 			}
 		}
@@ -303,8 +301,8 @@ func (h *dnsHandler) writeAddrAnswers(resp *dns.Msg, name string, qtype uint16, 
 	case dns.TypeANY:
 		// Minimal response according to RFC 8482.
 		resp.Answer = append(resp.Answer, &dns.HINFO{
-			Hdr:   dns.Header{Name: name, Class: dns.ClassINET, TTL: h.cfg.TTL},
-			HINFO: rdata.HINFO{Cpu: "RFC8482"},
+			Hdr: dns.Header{Name: name, Class: dns.ClassINET, TTL: h.cfg.TTL},
+			Cpu: "RFC8482",
 		})
 	}
 }
@@ -341,8 +339,8 @@ func (h *dnsHandler) handleInZoneNameserver(m *dns.Msg, name string, qtype uint1
 		for _, glue := range ns.Glue {
 			if glue.Is4() {
 				m.Answer = append(m.Answer, &dns.A{
-					Hdr: dns.Header{Name: name, Class: dns.ClassINET, TTL: h.cfg.TTL},
-					A:   rdata.A{Addr: glue},
+					Hdr:  dns.Header{Name: name, Class: dns.ClassINET, TTL: h.cfg.TTL},
+					Addr: glue,
 				})
 			}
 		}
@@ -352,7 +350,7 @@ func (h *dnsHandler) handleInZoneNameserver(m *dns.Msg, name string, qtype uint1
 			if glue.Is6() {
 				m.Answer = append(m.Answer, &dns.AAAA{
 					Hdr:  dns.Header{Name: name, Class: dns.ClassINET, TTL: h.cfg.TTL},
-					AAAA: rdata.AAAA{Addr: glue},
+					Addr: glue,
 				})
 			}
 		}
@@ -360,8 +358,8 @@ func (h *dnsHandler) handleInZoneNameserver(m *dns.Msg, name string, qtype uint1
 	case dns.TypeANY:
 		// Minimal response according to RFC 8482.
 		m.Answer = append(m.Answer, &dns.HINFO{
-			Hdr:   dns.Header{Name: name, Class: dns.ClassINET, TTL: h.cfg.TTL},
-			HINFO: rdata.HINFO{Cpu: "RFC8482"},
+			Hdr: dns.Header{Name: name, Class: dns.ClassINET, TTL: h.cfg.TTL},
+			Cpu: "RFC8482",
 		})
 	}
 
@@ -378,16 +376,14 @@ func (h *dnsHandler) handleInZoneNameserver(m *dns.Msg, name string, qtype uint1
 // (there is always at least one nameserver).
 func (h *dnsHandler) soaRR() *dns.SOA {
 	return &dns.SOA{
-		Hdr: dns.Header{Name: h.cfg.Zone, Class: dns.ClassINET, TTL: h.cfg.SOA.TTL},
-		SOA: rdata.SOA{
-			Ns:      h.cfg.Nameservers[0].FQDN,
-			Mbox:    h.cfg.SOA.Email,
-			Serial:  h.store.Serial(),
-			Refresh: h.cfg.SOA.Refresh,
-			Retry:   h.cfg.SOA.Retry,
-			Expire:  h.cfg.SOA.Expire,
-			Minttl:  h.cfg.SOA.NegativeTTL,
-		},
+		Hdr:     dns.Header{Name: h.cfg.Zone, Class: dns.ClassINET, TTL: h.cfg.SOA.TTL},
+		Ns:      h.cfg.Nameservers[0].FQDN,
+		Mbox:    h.cfg.SOA.Email,
+		Serial:  h.store.Serial(),
+		Refresh: h.cfg.SOA.Refresh,
+		Retry:   h.cfg.SOA.Retry,
+		Expire:  h.cfg.SOA.Expire,
+		Minttl:  h.cfg.SOA.NegativeTTL,
 	}
 }
 
@@ -397,7 +393,7 @@ func (h *dnsHandler) nsRRs() []dns.RR {
 	for _, ns := range h.cfg.Nameservers {
 		rrs = append(rrs, &dns.NS{
 			Hdr: dns.Header{Name: h.cfg.Zone, Class: dns.ClassINET, TTL: h.cfg.TTL},
-			NS:  rdata.NS{Ns: dnsutil.Fqdn(ns.FQDN)},
+			Ns:  dnsutil.Fqdn(ns.FQDN),
 		})
 	}
 
@@ -415,13 +411,13 @@ func (h *dnsHandler) appendGlue(m *dns.Msg) {
 		for _, glue := range ns.Glue {
 			if glue.Is4() {
 				m.Extra = append(m.Extra, &dns.A{
-					Hdr: dns.Header{Name: fqdn, Class: dns.ClassINET, TTL: h.cfg.TTL},
-					A:   rdata.A{Addr: glue},
+					Hdr:  dns.Header{Name: fqdn, Class: dns.ClassINET, TTL: h.cfg.TTL},
+					Addr: glue,
 				})
 			} else {
 				m.Extra = append(m.Extra, &dns.AAAA{
 					Hdr:  dns.Header{Name: fqdn, Class: dns.ClassINET, TTL: h.cfg.TTL},
-					AAAA: rdata.AAAA{Addr: glue},
+					Addr: glue,
 				})
 			}
 		}

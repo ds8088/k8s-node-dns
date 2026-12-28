@@ -150,7 +150,7 @@ k8s-node-dns --zone lb.pootis.network --soa-email admin@pootis.network --soa-ns 
 
 ## Building from source
 
-Go 1.26+ is required.
+Go 1.27+ is required.
 
 ```sh
 go build ./...
@@ -167,6 +167,6 @@ An integration test is also included, which runs the tool against a real Kuberne
 To enable it, install [`setup-envtest`](https://pkg.go.dev/sigs.k8s.io/controller-runtime/tools/setup-envtest) and run:
 
 ```sh
-export KUBEBUILDER_ASSETS=$(setup-envtest use -p path 1.34.1)
+export KUBEBUILDER_ASSETS=$(setup-envtest use -p path 1.37.0)
 RUN_INTEGRATION_TESTS=1 go test ./...
 ```

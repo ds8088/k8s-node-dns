@@ -10,7 +10,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -160,7 +159,7 @@ func TestReconcilerNodeDelete(t *testing.T) {
 	// Pre-populate the store.
 	store.Update("node1", []string{"home"}, []netip.Addr{netip.MustParseAddr("1.2.3.4")}, true)
 
-	_, err := reconciler.Reconcile(t.Context(), reconcile.Request{NamespacedName: types.NamespacedName{Name: "node1"}})
+	_, err := reconciler.Reconcile(t.Context(), reconcile.Request{Name: "node1"})
 	if err != nil {
 		t.Fatalf("failed to reconcile: %v", err)
 	}
@@ -175,12 +174,10 @@ func TestReconcilerNodeUpdate(t *testing.T) {
 	t.Parallel()
 
 	reconciler, store := newFakeReconciler(&corev1.Node{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "node2",
-			Annotations: map[string]string{
-				"areas": "home, external",
-				"ips":   "1.2.3.4,2001:db8::1",
-			},
+		Name: "node2",
+		Annotations: map[string]string{
+			"areas": "home, external",
+			"ips":   "1.2.3.4,2001:db8::1",
 		},
 		Status: corev1.NodeStatus{
 			Conditions: []corev1.NodeCondition{
@@ -189,7 +186,7 @@ func TestReconcilerNodeUpdate(t *testing.T) {
 		},
 	})
 
-	_, err := reconciler.Reconcile(t.Context(), reconcile.Request{NamespacedName: types.NamespacedName{Name: "node2"}})
+	_, err := reconciler.Reconcile(t.Context(), reconcile.Request{Name: "node2"})
 	if err != nil {
 		t.Fatalf("failed to reconcile: %v", err)
 	}
@@ -210,12 +207,10 @@ func TestReconcilerNodeUpdateNotReady(t *testing.T) {
 	t.Parallel()
 
 	reconciler, store := newFakeReconciler(&corev1.Node{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "node3",
-			Annotations: map[string]string{
-				"areas": "home",
-				"ips":   "2001:db8::1",
-			},
+		Name: "node3",
+		Annotations: map[string]string{
+			"areas": "home",
+			"ips":   "2001:db8::1",
 		},
 		Status: corev1.NodeStatus{
 			Conditions: []corev1.NodeCondition{
@@ -224,7 +219,7 @@ func TestReconcilerNodeUpdateNotReady(t *testing.T) {
 		},
 	})
 
-	_, err := reconciler.Reconcile(t.Context(), reconcile.Request{NamespacedName: types.NamespacedName{Name: "node3"}})
+	_, err := reconciler.Reconcile(t.Context(), reconcile.Request{Name: "node3"})
 	if err != nil {
 		t.Fatalf("failed to reconcile: %v", err)
 	}
@@ -245,15 +240,13 @@ func TestReconcilerDeletionTimestamp(t *testing.T) {
 	now := metav1.NewTime(time.Now())
 
 	reconciler, store := newFakeReconciler(&corev1.Node{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:              "node1",
-			DeletionTimestamp: &now,
-			// Finalizer is needed to keep the node alive in the fake tracker.
-			Finalizers: []string{"k8s.pootis.network/finalizer"},
-			Annotations: map[string]string{
-				"areas": "home",
-				"ips":   "1.2.3.4,not-an-ip",
-			},
+		Name:              "node1",
+		DeletionTimestamp: &now,
+		// Finalizer is needed to keep the node alive in the fake tracker.
+		Finalizers: []string{"k8s.pootis.network/finalizer"},
+		Annotations: map[string]string{
+			"areas": "home",
+			"ips":   "1.2.3.4,not-an-ip",
 		},
 		Status: corev1.NodeStatus{
 			Conditions: []corev1.NodeCondition{
@@ -264,7 +257,7 @@ func TestReconcilerDeletionTimestamp(t *testing.T) {
 
 	store.Update("node1", []string{"home"}, []netip.Addr{netip.MustParseAddr("1.2.3.4")}, true)
 
-	_, err := reconciler.Reconcile(t.Context(), reconcile.Request{NamespacedName: types.NamespacedName{Name: "node1"}})
+	_, err := reconciler.Reconcile(t.Context(), reconcile.Request{Name: "node1"})
 	if err != nil {
 		t.Fatalf("failed to reconcile: %v", err)
 	}
@@ -279,7 +272,7 @@ func TestReconcilerNoAnnotations(t *testing.T) {
 	t.Parallel()
 
 	reconciler, store := newFakeReconciler(&corev1.Node{
-		ObjectMeta: metav1.ObjectMeta{Name: "node4"},
+		Name: "node4",
 		Status: corev1.NodeStatus{
 			Conditions: []corev1.NodeCondition{
 				{Type: corev1.NodeReady, Status: corev1.ConditionTrue},
@@ -287,7 +280,7 @@ func TestReconcilerNoAnnotations(t *testing.T) {
 		},
 	})
 
-	_, err := reconciler.Reconcile(t.Context(), reconcile.Request{NamespacedName: types.NamespacedName{Name: "node4"}})
+	_, err := reconciler.Reconcile(t.Context(), reconcile.Request{Name: "node4"})
 	if err != nil {
 		t.Fatalf("failed to reconcile: %v", err)
 	}
@@ -302,12 +295,10 @@ func TestReconcilerIdempotent(t *testing.T) {
 	t.Parallel()
 
 	reconciler, store := newFakeReconciler(&corev1.Node{
-		ObjectMeta: metav1.ObjectMeta{
-			Name: "node1",
-			Annotations: map[string]string{
-				"areas": "home",
-				"ips":   "1.2.3.4",
-			},
+		Name: "node1",
+		Annotations: map[string]string{
+			"areas": "home",
+			"ips":   "1.2.3.4",
 		},
 		Status: corev1.NodeStatus{
 			Conditions: []corev1.NodeCondition{
@@ -317,7 +308,7 @@ func TestReconcilerIdempotent(t *testing.T) {
 	})
 
 	for range 3 {
-		_, err := reconciler.Reconcile(t.Context(), reconcile.Request{NamespacedName: types.NamespacedName{Name: "node1"}})
+		_, err := reconciler.Reconcile(t.Context(), reconcile.Request{Name: "node1"})
 		if err != nil {
 			t.Fatalf("failed to reconcile: %v", err)
 		}

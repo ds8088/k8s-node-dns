@@ -6,7 +6,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
@@ -19,22 +18,18 @@ const testServiceAnnotation = "k8s.pootis.network/dns"
 // managedService returns a Service that opts into DNS management.
 func managedService(namespace, name string) *corev1.Service {
 	return &corev1.Service{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace:   namespace,
-			Name:        name,
-			Annotations: map[string]string{testServiceAnnotation: "true"},
-		},
+		Namespace:   namespace,
+		Name:        name,
+		Annotations: map[string]string{testServiceAnnotation: "true"},
 	}
 }
 
 // endpointSlice builds an EndpointSlice owned by the Service.
 func endpointSlice(namespace, sliceName, svcName string, endpoints ...discoveryv1.Endpoint) *discoveryv1.EndpointSlice {
 	return &discoveryv1.EndpointSlice{
-		ObjectMeta: metav1.ObjectMeta{
-			Namespace: namespace,
-			Name:      sliceName,
-			Labels:    map[string]string{discoveryv1.LabelServiceName: svcName},
-		},
+		Namespace:   namespace,
+		Name:        sliceName,
+		Labels:      map[string]string{discoveryv1.LabelServiceName: svcName},
 		AddressType: discoveryv1.AddressTypeIPv4,
 		Endpoints:   endpoints,
 	}
@@ -64,7 +59,8 @@ func reconcileService(t *testing.T, r *ServiceReconciler, namespace, name string
 	t.Helper()
 
 	_, err := r.Reconcile(t.Context(), reconcile.Request{
-		NamespacedName: types.NamespacedName{Namespace: namespace, Name: name},
+		Namespace: namespace,
+		Name:      name,
 	})
 	if err != nil {
 		t.Fatalf("failed to reconcile: %v", err)
@@ -257,7 +253,7 @@ func TestMapEndpointSliceToService(t *testing.T) {
 	}
 
 	// A slice without the service-name label must map to nothing.
-	orphan := &discoveryv1.EndpointSlice{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "svc123"}}
+	orphan := &discoveryv1.EndpointSlice{Namespace: "default", Name: "svc123"}
 	if reqs := mapEndpointSliceToService(t.Context(), orphan); len(reqs) != 0 {
 		t.Errorf("expected no requests for a slice without the service-name label, got %v", reqs)
 	}

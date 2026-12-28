@@ -42,8 +42,7 @@ func queryRoundtrip(t *testing.T, h *dnsHandler, qtype uint16, name string) *dns
 	t.Helper()
 
 	req := dnsutil.SetQuestion(new(dns.Msg), name, qtype)
-	resp := new(dns.Msg)
-	dnsutil.SetReply(resp, req)
+	resp := dnsutil.SetReply(req.Copy())
 
 	if err := h.processDNSMessage(req, resp); err != nil {
 		t.Fatalf("processing DNS message: %v", err)
@@ -58,8 +57,7 @@ func TestDNSEdns0(t *testing.T) {
 	h := newTestHandler("example.com.", NewStore())
 	req := new(dns.Msg)
 	req.UDPSize = 4096
-	resp := new(dns.Msg)
-	dnsutil.SetReply(resp, req)
+	resp := dnsutil.SetReply(req.Copy())
 
 	if err := h.processDNSMessage(req, resp); err != nil {
 		t.Fatalf("processing DNS message: %v", err)
@@ -85,8 +83,7 @@ func TestDNSInvalidQuestions(t *testing.T) {
 			h := newTestHandler("example.com.", NewStore())
 			req := new(dns.Msg)
 			req.Question = q
-			resp := new(dns.Msg)
-			dnsutil.SetReply(resp, req)
+			resp := dnsutil.SetReply(req.Copy())
 
 			if err := h.processDNSMessage(req, resp); err != nil {
 				t.Fatalf("processing DNS message: %v", err)
@@ -105,8 +102,7 @@ func TestDNSInvalidClass(t *testing.T) {
 	h := newTestHandler("example.com.", NewStore())
 	req := new(dns.Msg)
 	req.Question = []dns.RR{&dns.A{Hdr: dns.Header{Name: "example.com.", Class: dns.ClassCHAOS}}}
-	resp := new(dns.Msg)
-	dnsutil.SetReply(resp, req)
+	resp := dnsutil.SetReply(req.Copy())
 
 	if err := h.processDNSMessage(req, resp); err != nil {
 		t.Fatalf("processing DNS message: %v", err)
