@@ -115,6 +115,21 @@ func TestParseNameservers(t *testing.T) {
 	}
 }
 
+func TestAddServiceAlias(t *testing.T) {
+	t.Parallel()
+
+	aliases := map[string]string{}
+	if err := addServiceAlias(aliases, "SMTP.Pootis.NETWORK=Mail/SMTP"); err != nil || aliases["smtp.pootis.network."] != "mail/smtp" {
+		t.Fatalf("bad alias: %v %v", aliases, err)
+	}
+
+	for _, s := range []string{"smtp.pootis.network.=ns1/svc", "a=b", "a=b/", "a=/b", "a=b/c/d", "invalid..svc=b/c"} {
+		if addServiceAlias(aliases, s) == nil {
+			t.Errorf("accepted %s", s)
+		}
+	}
+}
+
 func TestAddAreaAlias(t *testing.T) {
 	t.Parallel()
 

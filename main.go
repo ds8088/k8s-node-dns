@@ -58,6 +58,11 @@ func main() {
 		return addAreaAlias(areaAliases, s)
 	})
 
+	serviceAliases := map[string]string{}
+	flag.Func("service-alias", "Serve an additional FQDN from an annotated Service (FQDN=namespace/service). May be repeated.", func(s string) error {
+		return addServiceAlias(serviceAliases, s)
+	})
+
 	opts := zap.Options{}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
@@ -90,6 +95,15 @@ func main() {
 		}
 	}
 
+	// Handle conflicts with area aliases.
+	for name := range serviceAliases {
+		_, ok := areaAliases[name]
+		if ok || dnsutil.IsBelow(zoneFQDN, name) {
+			fmt.Fprintf(os.Stderr, "--service-alias: %s must be outside %s and differ from area aliases\n", name, zoneFQDN)
+			os.Exit(1)
+		}
+	}
+
 	nameservers, err := parseNameservers(*soaNS, zoneFQDN)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "--soa-ns: %v\n", err)
@@ -99,11 +113,12 @@ func main() {
 	store := NewStore()
 
 	dnsCfg := DNSConfig{
-		Zone:        zoneFQDN,
-		AreaAliases: areaAliases,
-		BindAddr:    net.JoinHostPort(*bind, strconv.Itoa(*port)),
-		TTL:         toUint32Saturate(ttl),
-		Nameservers: nameservers,
+		Zone:           zoneFQDN,
+		AreaAliases:    areaAliases,
+		ServiceAliases: serviceAliases,
+		BindAddr:       net.JoinHostPort(*bind, strconv.Itoa(*port)),
+		TTL:            toUint32Saturate(ttl),
+		Nameservers:    nameservers,
 		SOA: SOAConfig{
 			Email:       soaEmailFQDN,
 			TTL:         toUint32Saturate(soaTTL),
@@ -236,6 +251,20 @@ func addAreaAlias(aliases map[string]string, s string) error {
 		return fmt.Errorf("expected alias to be in \"FQDN=area\" format, got %q", s)
 	}
 
+	return addAlias(aliases, name, area)
+}
+
+func addServiceAlias(aliases map[string]string, s string) error {
+	name, target, ok := strings.Cut(strings.ToLower(s), "=")
+	ns, svc, _ := strings.Cut(target, "/")
+	if !ok || !labelRegexp.MatchString(ns) || !labelRegexp.MatchString(svc) {
+		return fmt.Errorf("expected FQDN=namespace/service, got %q", s)
+	}
+
+	return addAlias(aliases, name, target)
+}
+
+func addAlias(aliases map[string]string, name, target string) error {
 	name = toFQDN(name)
 	if len(name) > 254 {
 		return fmt.Errorf("alias name %q is too long", name)
@@ -251,7 +280,7 @@ func addAreaAlias(aliases map[string]string, s string) error {
 		return fmt.Errorf("duplicate alias %q", name)
 	}
 
-	aliases[name] = area
+	aliases[name] = target
 	return nil
 }
 

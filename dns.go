@@ -36,9 +36,10 @@ type SOAConfig struct {
 
 // DNSConfig represents the DNS server configuration.
 type DNSConfig struct {
-	Zone        string            // FQDN with trailing dot
-	BindAddr    string            // address to listen on
-	AreaAliases map[string]string // maps out-of-zone FQDNs to an area
+	Zone           string            // FQDN with trailing dot
+	BindAddr       string            // address to listen on
+	AreaAliases    map[string]string // maps out-of-zone FQDNs to an area
+	ServiceAliases map[string]string // maps out-of-zone FQDNs to namespace/service
 
 	TTL         uint32     // default TTL for node records
 	Nameservers []NSConfig // first entry is the SOA primary NS
@@ -162,17 +163,24 @@ func (h *dnsHandler) processDNSMessage(req, resp *dns.Msg) error {
 	qname := strings.ToLower(dnsutil.Fqdn(name)) // normalized for lookups
 
 	if !dnsutil.IsBelow(h.cfg.Zone, qname) {
-		// This query is outside our zone, but we might have an area alias
+		// This query is outside our zone, but we might have an alias
 		// that could be matched with the query.
-		area, ok := h.cfg.AreaAliases[qname]
-		if !ok || (qtype != dns.TypeA && qtype != dns.TypeAAAA) {
+		area, areaOk := h.cfg.AreaAliases[qname]
+		target, svcOk := h.cfg.ServiceAliases[qname]
+		if (!areaOk && !svcOk) || (qtype != dns.TypeA && qtype != dns.TypeAAAA) {
 			resp.Rcode = dns.RcodeRefused
 			return nil
 		}
 
-		// If the area is not available - bail with SERVFAIL,
-		// to avoid negative caching.
-		ips, _ := h.store.GetAreaIPs(area)
+		var ips []netip.Addr
+		if svcOk {
+			ns, svc, _ := strings.Cut(target, "/")
+			ips, _ = h.store.GetServiceIPs(ns, svc)
+		} else {
+			ips, _ = h.store.GetAreaIPs(area)
+		}
+
+		// Bail with SERVFAIL to avoid negative caching.
 		if len(ips) == 0 {
 			resp.Rcode = dns.RcodeServerFailure
 			return nil

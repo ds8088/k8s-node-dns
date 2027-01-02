@@ -60,6 +60,9 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - --zone={{ required "config.zone is required" .Values.config.zone }}
+            {{- range $name, $target := .Values.config.serviceAliases }}
+            - {{ printf "--service-alias=%s=%s" $name $target | quote }}
+            {{- end }}
             {{- range $name, $area := .Values.config.areaAliases }}
             - {{ printf "--area-alias=%s=%s" $name $area | quote }}
             {{- end }}

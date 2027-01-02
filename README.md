@@ -64,6 +64,15 @@ config:
     pootis.network: external
 ```
 
+## Service aliases
+
+Service aliases work similar to area aliases, but they point to a service record instead.
+
+Set them like so: `--service-alias=smtp.pootis.network=mail/smtp`, or configure Helm with `config.serviceAliases: {smtp.pootis.network: mail/smtp}`,
+where `mail` is the namespace name, and `smtp` is the service name.
+
+The Service must be opted in, as described in the "Service records" section below.
+
 ## IPv4/IPv6 records
 
 DNS records can also use an optional IP family prefix that restricts the answer to a single IP family:

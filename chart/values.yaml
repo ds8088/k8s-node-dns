@@ -69,6 +69,10 @@ config:
   # Example: {pootis.network: external}.
   areaAliases: {}
 
+  # Like areaAliases, but for services (namespace/service form).
+  # Example: {smtp.pootis.network: mail/smtp}.
+  serviceAliases: {}
+
   # DNS listen address (default: all interfaces).
   bind: ""
   # DNS listen port.

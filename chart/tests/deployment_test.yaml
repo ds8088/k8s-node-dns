@@ -99,6 +99,8 @@ tests:
   - it: should pass config to container arguments
     set:
       config.zone: dns.example.com
+      config.serviceAliases:
+        smtp.example.com: mail/smtp
       config.areaAliases:
         example.com: external
       config.soaNS: ns1.example.com;ns2.example.com
@@ -115,6 +117,9 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].args
           content: --area-alias=example.com=external
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --service-alias=smtp.example.com=mail/smtp
       - contains:
           path: spec.template.spec.containers[0].args
           content: --soa-ns=ns1.example.com;ns2.example.com

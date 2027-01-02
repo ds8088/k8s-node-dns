@@ -124,6 +124,42 @@ func TestDNSOutsideZone(t *testing.T) {
 	}
 }
 
+func TestDNSServiceAlias(t *testing.T) {
+	t.Parallel()
+
+	store := NewStore()
+	h := newTestHandler("lb.pootis.network.", store)
+	h.cfg.ServiceAliases = map[string]string{"smtp.pootis.network.": "mail/smtp"}
+
+	const name = "SMTP.pootis.network."
+	key := svcKey("mail", "smtp")
+
+	for _, node := range []string{"node1", "node2"} {
+		ip := "1.2.3.4"
+		if node == "node2" {
+			ip = "1.2.3.5"
+		}
+
+		addr := netip.MustParseAddr(ip)
+		store.Update(node, []string{"external"}, []netip.Addr{addr}, true)
+		if resp := queryRoundtrip(t, h, dns.TypeA, name); resp.Rcode != dns.RcodeServerFailure {
+			t.Fatal("expected SERVFAIL without endpoints")
+		}
+
+		store.UpdateService(key, []string{node})
+		resp := queryRoundtrip(t, h, dns.TypeA, name)
+		if !resp.Authoritative || len(resp.Answer) != 1 {
+			t.Fatalf("unexpected answer: %v", resp)
+		}
+
+		if a, ok := resp.Answer[0].(*dns.A); !ok || a.Addr != addr || a.Hdr.Name != name {
+			t.Fatalf("unexpected alias: %v", resp)
+		}
+
+		store.UpdateService(key, nil)
+	}
+}
+
 func TestDNSAreaAlias(t *testing.T) {
 	t.Parallel()
 
